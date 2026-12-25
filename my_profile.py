@@ -10,16 +10,27 @@ MY_PROFILE = {
 }
 
 RESUME_VERSIONS = {
-    "Software Engineering": ["software", "developer", "full stack", "frontend", "backend", "api", "web"],
-    "Data / ML": ["machine learning", "data", "model", "nlp", "artificial intelligence", "pipeline"],
-    "Security + AI": ["security", "cyber", "detection", "threat", "vulnerability", "soc"],
+    "Software Engineering": ["software", "developer", "engineer", "full stack", "frontend",
+                             "backend", "api", "web", "application", "programming", "testing"],
+    "Data / ML": ["machine learning", "ml", "data", "model", "nlp", "artificial intelligence",
+                  "pipeline", "analytics", "pandas", "scikit-learn", "pytorch"],
+    "Security + AI": ["security", "cyber", "detection", "threat", "vulnerability", "soc",
+                      "firewall", "incident", "malware", "siem", "monitoring"],
 }
-
 SKILL_VOCAB = [
-    "python", "java", "c++", "javascript", "typescript", "react", "angular",
-    "node", "sql", "mysql", "postgres", "docker", "kubernetes", "aws", "git",
-    "html", "css", "machine learning", "nlp", "tensorflow", "pytorch",
-    "api", "fastapi", "flask", "django", "security",
+    # languages
+    "python", "java", "c++", "c", "javascript", "typescript", "powershell",
+    "bash", "sql", "html", "css",
+    # web / frameworks
+    "react", "node", "fastapi", "rest", "api", 
+    # data / ml
+    "machine learning", "nlp", "pandas", "numpy", "scikit-learn", "tensorflow", "pytorch",
+    "data", "model", "pipeline", "embeddings",
+    # databases
+    "mysql", "postgres", "postgresql", "sqlite", "mongodb", "database",
+    # infra / devops / security
+    "docker", "kubernetes", "linux", "windows", "aws", "azure", "cloud", "git",
+    "networking", "firewall", "security", "cybersecurity", "siem", "mitre",
 ]
 
 RESUME_BULLETS = [

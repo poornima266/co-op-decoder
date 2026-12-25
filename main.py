@@ -4,11 +4,13 @@ from my_profile import MY_PROFILE, RESUME_VERSIONS, SKILL_VOCAB, RESUME_BULLETS
 from sentence_transformers import SentenceTransformer, util
 from litellm import completion
 from dotenv import load_dotenv
+import spacy
 
 load_dotenv()
 
 app = FastAPI() # fastapi creates an instance of the FastAPI class, which is the main entry point for our applicatio
 
+sentence_nlp = spacy.load("sentence_classifier")
 model = SentenceTransformer("all-MiniLM-L6-v2") # this line initializes a SentenceTransformer model using the "all-MiniLM-L6-v2" pre trained model, which is used for generating sentence embeddings for semantic similarity comparisons
 bullet_embeddings = model.encode(RESUME_BULLETS) # this line encodes the predefined resume bullets into embeddings using the model's encode method, which converts the text into numerical representations that can be used for similarity comparisons
 
@@ -75,8 +77,7 @@ def pick_resume(text):
         keywords = RESUME_VERSIONS[version] # get the list of keywords associated with the current resume version
         count = 0 # initialize a counter to keep track of how many keywords from the current resume version are found in the job posting text
         for word in keywords: # iterate over each keyword in the list of keywords for the current resume version
-            if word in t: # check if the keyword is present in the job posting text
-                count = count + 1 # increment the counter if the keyword is found
+            count = count + t.count(word)   # count how many TIMES it appears, not just yes/no
         scores[version] = count # store the count of keywords found for the current resume version in the scores dictionary, with the resume version as the key and the count as the value
 
     # find the version with the highest count
@@ -99,6 +100,28 @@ def split_sentences(text):
         if len(p) > 0: # check if the cleaned part is not empty (i.e., it contains some text)
             sentences.append(p) # add the cleaned part to the sentences list if it is not empty
     return sentences # return the list of cleaned sentences obtained from the job posting text
+
+def classify_sentences(text):
+    sentences = split_sentences(text)
+    results = []
+    for sentence in sentences:
+        doc = sentence_nlp(sentence)
+        scores = doc.cats   # a dict like {"required": 0.9, "preferred": 0.05, ...}
+
+        # find the label with the highest score
+        best_label = None
+        best_score = -1
+        for label in scores:
+            if scores[label] > best_score:
+                best_score = scores[label]
+                best_label = label
+
+        results.append({
+            "sentence": sentence,
+            "label": best_label,
+            "confidence": round(best_score, 2),
+        })
+    return results
 
 def quality_label(score):
     if score >= 0.45:
@@ -181,6 +204,7 @@ def analyze(posting: Posting): # this function takes a Posting object as an argu
     matches = semantic_match(text)
     top_bullets = retrieve_bullets(text)
     pitch = generate_pitch(text, top_bullets)
+    sentence_labels = classify_sentences(text)
 
     return { 
         "fit_score": score,
@@ -193,4 +217,5 @@ def analyze(posting: Posting): # this function takes a Posting object as an argu
         "semantic_matches": matches,
         "retrieved_bullets": top_bullets,
         "fit_pitch": pitch,
+        "sentence_labels": sentence_labels,
     }
