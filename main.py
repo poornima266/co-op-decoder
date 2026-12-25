@@ -2,6 +2,10 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from my_profile import MY_PROFILE, RESUME_VERSIONS, SKILL_VOCAB, RESUME_BULLETS
 from sentence_transformers import SentenceTransformer, util
+from litellm import completion
+from dotenv import load_dotenv
+
+load_dotenv()
 
 app = FastAPI() # fastapi creates an instance of the FastAPI class, which is the main entry point for our applicatio
 
@@ -13,7 +17,8 @@ class Posting(BaseModel): #a pasted job posting comes in as a string
 # fastapi will automatically reject any requests that don't match this shap
 
 def find_red_flags(text, profile):
-    t = text.lower() # convert the text to lowercase for case-insensitive matching
+    t = text.lower() # convert the text to lowercase for cas
+  
     flags = [] # initialize an empty list to store any red flags found in the text
     car_phrases = ["car required", "must have a car", "access to a vehicle",
                    "reliable transportation", "driver's license"]
@@ -123,6 +128,45 @@ def semantic_match(text):
         })
     return results # return the list of dictionaries containing the best matching resume bullet for each sentence in the job posting, along with the similarity score between the sentence and the bullet
 
+def retrieve_bullets(text, top_n=3):
+    """RETRIEVE: find the top_n resume bullets most relevant to the whole posting."""
+    posting_embedding = model.encode(text)
+    scores = util.cos_sim(posting_embedding, bullet_embeddings)[0]
+
+    # pair each bullet with its similarity score
+    scored = []
+    for i in range(len(RESUME_BULLETS)):
+        scored.append((float(scores[i]), RESUME_BULLETS[i]))
+
+    # sort highest score first, then keep the top_n bullets
+    scored.sort(reverse=True)
+    top = []
+    for pair in scored[:top_n]:
+        top.append(pair[1])   # pair[1] is the bullet text, pair[0] is its score
+    return top
+
+
+def generate_pitch(text, bullets):
+    """AUGMENT + GENERATE: feed the posting + retrieved bullets to the LLM for a grounded fit summary."""
+    # build the bullet list as text
+    bullet_text = ""
+    for b in bullets:
+        bullet_text = bullet_text + "- " + b + "\n"
+
+    # the prompt: strict instructions so it can't make things up
+    prompt = (
+        "You are helping a student decide if they fit a co-op posting.\n"
+        "Using ONLY the resume bullets below, write 2-3 sentences on why the student is a fit.\n"
+        "Do NOT invent any experience. If the bullets don't really match, say so honestly.\n\n"
+        f"Job posting:\n{text}\n\n"
+        f"Resume bullets:\n{bullet_text}"
+    )
+
+    response = completion(
+        model="anthropic/claude-haiku-5-5",
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return response.choices[0].message.content
 
 @app.get("/") # this decorator tells fastapi that this function should be called when a GET request is made to the root URL
 def home():
@@ -135,6 +179,8 @@ def analyze(posting: Posting): # this function takes a Posting object as an argu
     wanted, have, missing, score = skill_fit(text, MY_PROFILE) # call the skill_fit function to check for skill matches between the job posting text and the user's profile
     resume, resume_scores = pick_resume(text) # call the pick_resume function to determine the best resume version to use based on the job posting text
     matches = semantic_match(text)
+    top_bullets = retrieve_bullets(text)
+    pitch = generate_pitch(text, top_bullets)
 
     return { 
         "fit_score": score,
@@ -145,4 +191,6 @@ def analyze(posting: Posting): # this function takes a Posting object as an argu
         "resume_scores": resume_scores,
         "red_flags": red_flags,
         "semantic_matches": matches,
+        "retrieved_bullets": top_bullets,
+        "fit_pitch": pitch,
     }
