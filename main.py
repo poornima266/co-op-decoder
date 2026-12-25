@@ -5,11 +5,12 @@ from sentence_transformers import SentenceTransformer, util
 from litellm import completion
 from dotenv import load_dotenv
 import spacy
+from db import init_db, save_check, get_history
 
 load_dotenv()
 
 app = FastAPI() # fastapi creates an instance of the FastAPI class, which is the main entry point for our applicatio
-
+init_db()
 sentence_nlp = spacy.load("sentence_classifier")
 model = SentenceTransformer("all-MiniLM-L6-v2") # this line initializes a SentenceTransformer model using the "all-MiniLM-L6-v2" pre trained model, which is used for generating sentence embeddings for semantic similarity comparisons
 bullet_embeddings = model.encode(RESUME_BULLETS) # this line encodes the predefined resume bullets into embeddings using the model's encode method, which converts the text into numerical representations that can be used for similarity comparisons
@@ -205,6 +206,7 @@ def analyze(posting: Posting): # this function takes a Posting object as an argu
     top_bullets = retrieve_bullets(text)
     pitch = generate_pitch(text, top_bullets)
     sentence_labels = classify_sentences(text)
+    save_check(text, score, resume, red_flags)
 
     return { 
         "fit_score": score,
@@ -219,3 +221,7 @@ def analyze(posting: Posting): # this function takes a Posting object as an argu
         "fit_pitch": pitch,
         "sentence_labels": sentence_labels,
     }
+
+@app.get("/history") # this decorator tells fastapi that this function should be called when a GET request is made to the /history URL
+def history(): # this function retrieves the history of analyzed job postings from the database
+    return get_history() # call the get_history function to fetch the history of analyzed job postings from the database and return it as a JSON response
