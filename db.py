@@ -30,6 +30,16 @@ def init_db():
             red_flags TEXT
         )
     """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT NOW()
+        )
+    """)
+
     conn.commit()
     cur.close()
     conn.close()
@@ -69,3 +79,26 @@ def get_history():
             "red_flags": row[4],
         })
     return history
+
+def create_user(username, password_hash):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO users (username, password_hash) VALUES (%s, %s)",
+        (username, password_hash),
+    )
+    conn.commit()
+    cur.close()
+    conn.close()
+
+
+def get_user(username):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT username, password_hash FROM users WHERE username = %s", (username,))
+    row = cur.fetchone()
+    cur.close()
+    conn.close()
+    if row is None:
+        return None
+    return {"username": row[0], "password_hash": row[1]}

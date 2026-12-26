@@ -6,10 +6,33 @@ from litellm import completion
 from dotenv import load_dotenv
 import spacy
 from db import init_db, save_check, get_history
+from fastapi.middleware.cors import CORSMiddleware
+from db import init_db, save_check, get_history, create_user, get_user
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from auth import hash_password, check_password, make_token, read_token
 
 load_dotenv()
 
 app = FastAPI() # fastapi creates an instance of the FastAPI class, which is the main entry point for our applicatio
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+security = HTTPBearer(auto_error=False)
+
+def require_user(creds: HTTPAuthorizationCredentials = Depends(security)):
+    # make sure the request carried a valid, unexpired token
+    if creds is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+    username = read_token(creds.credentials)
+    if username is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return username
+
 init_db()
 sentence_nlp = spacy.load("sentence_classifier")
 model = SentenceTransformer("all-MiniLM-L6-v2") # this line initializes a SentenceTransformer model using the "all-MiniLM-L6-v2" pre trained model, which is used for generating sentence embeddings for semantic similarity comparisons
@@ -18,6 +41,10 @@ bullet_embeddings = model.encode(RESUME_BULLETS) # this line encodes the predefi
 class Posting(BaseModel): #a pasted job posting comes in as a string
     text: str  #pydantic defines the shape of the data we expect to receive in the request body
 # fastapi will automatically reject any requests that don't match this shap
+
+class Credentials(BaseModel):
+    username: str
+    password: str
 
 def find_red_flags(text, profile):
     t = text.lower() # convert the text to lowercase for cas
@@ -196,8 +223,9 @@ def generate_pitch(text, bullets):
 def home():
      return {"status": "Co-op Decoder is running"} # this function returns a JSON response with a status message
 
+
 @app.post("/analyze") # this decorator tells fastapi that this function should be called when a POST request is made to the /analyze URL
-def analyze(posting: Posting): # this function takes a Posting object as an argument, which is automatically parsed from the request body
+def analyze(posting: Posting, username: str = Depends(require_user)): # this function takes a Posting object as an argument, which is automatically parsed from the request body
     text = posting.text # extract the text from the Posting object
     red_flags = find_red_flags(text, MY_PROFILE) # call the find_red_flags function to check for any red flags in the job posting text based on the user's profile
     wanted, have, missing, score = skill_fit(text, MY_PROFILE) # call the skill_fit function to check for skill matches between the job posting text and the user's profile
@@ -223,5 +251,21 @@ def analyze(posting: Posting): # this function takes a Posting object as an argu
     }
 
 @app.get("/history") # this decorator tells fastapi that this function should be called when a GET request is made to the /history URL
-def history(): # this function retrieves the history of analyzed job postings from the database
+def history(username: str = Depends(require_user)): # this function retrieves the history of analyzed job postings from the database
     return get_history() # call the get_history function to fetch the history of analyzed job postings from the database and return it as a JSON response
+
+
+@app.post("/register")
+def register(creds: Credentials):
+    if get_user(creds.username) is not None:
+        return {"error": "username already taken"}
+    create_user(creds.username, hash_password(creds.password))
+    return {"message": "registered"}
+
+
+@app.post("/login")
+def login(creds: Credentials):
+    user = get_user(creds.username)
+    if user is None or not check_password(creds.password, user["password_hash"]):
+        return {"error": "invalid username or password"}
+    return {"token": make_token(creds.username)}
