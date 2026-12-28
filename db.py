@@ -8,7 +8,7 @@ load_dotenv()
 def get_connection():
     # connect to the Postgres server running on your computer
     return psycopg2.connect(
-        host="localhost",
+        host=os.getenv("DB_HOST", "localhost"),
         port=5432,
         dbname="postgres",
         user="postgres",
