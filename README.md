@@ -109,19 +109,6 @@ npm run dev
 
 and open the address it prints (usually `http://127.0.0.1:5173`).
 
-## Challenges
-
-The trickiest part was being honest about the classifier. On a small, hand-labeled
-dataset it was easy to get a model that looked confident but had really just memorized
-the training sentences, including a few it got confidently wrong. The fix was not a
-cleverer model but a proper held-out evaluation plus the CI gate, so performance is
-measured rather than assumed. It was a good lesson that a number only means something
-if it comes from data the model has not seen.
-
-Keeping the configuration separate from the logic also mattered. My profile, resume
-versions, and skills list live in their own file, so the decoder can be pointed at a
-different person without touching the detection code.
-
 ## Limitations
 
 The profile, resume versions, and resume bullets are currently set up for one person,
